@@ -5,36 +5,44 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { loadSettings, saveSettings } from '../src/main/settings'
 
-const native = vi.hoisted(() => ({ supported: true, requirement: '', reads: 0 }))
+const native = vi.hoisted(() => ({ supported: true, requirement: '', stderr: '', reads: 0, args: [] as string[] }))
 const notices: (EventEmitter & { show: ReturnType<typeof vi.fn> })[] = []
 vi.mock('electron', () => ({ Notification: class extends EventEmitter {
   static isSupported() { return native.supported }
   show = vi.fn()
   constructor() { super(); notices.push(this) }
 } }))
-vi.mock('node:child_process', () => ({ execFile: (_cmd: string, _args: string[], _opts: unknown, cb: Function) => {
-  native.reads++; cb(null, native.requirement, 'Executable=/build/Noe Taker.app/Contents/MacOS/noetaker\n')
+vi.mock('node:child_process', () => ({ execFile: (_cmd: string, args: string[], _opts: unknown, cb: Function) => {
+  native.reads++; native.args = args; cb(null, native.requirement, native.stderr)
 } }))
 const { createNotificationPermission, notificationIdentity } = await import('../src/main/notificationPermission')
 const local = 'designated => identifier "app.noetaker" and certificate leaf = H"1111111111111111111111111111111111111111"'
 const review = local.replace('app.noetaker', 'local.noetaker.native-review')
 const otherSigner = local.replace(/1/g, '2')
+const adhocHash = 'cdhash H"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"'
+const adhoc = `designated => identifier "app.noetaker" and ${adhocHash}`
 const dirs: string[] = []
 function rig() {
   const dir = mkdtempSync(join(tmpdir(), 'noetaker-notification-test-')); dirs.push(dir)
   const path = join(dir, 'settings.json')
   native.requirement = `Executable=/build/Noe Taker.app/Contents/MacOS/noetaker\n${local}\n`
+  native.stderr = 'Executable=/build/Noe Taker.app/Contents/MacOS/noetaker\nIdentifier=app.noetaker\n'
   return { path, permission: createNotificationPermission(path) }
 }
 afterEach(() => {
-  vi.useRealTimers(); notices.length = 0; native.supported = true; native.reads = 0
+  vi.useRealTimers(); notices.length = 0; native.supported = true; native.reads = 0; native.stderr = ''; native.args = []
   dirs.splice(0).forEach(d => rmSync(d, { recursive: true, force: true }))
 })
 
 it('uses the bundle and signing requirement, excluding the install path', () => {
   expect(notificationIdentity(`Executable=/somewhere/Noe Taker.app\n${local}\n`)).toBe(local)
+  expect(notificationIdentity(`Identifier=app.noetaker\nAuthority=Developer ID Application: Noe Taker\n${local}\n`)).toBe(local)
   expect(notificationIdentity('code object is not signed at all')).toBeNull()
   expect(notificationIdentity('designated => identifier "app.noetaker"')).toBeNull()
+  expect(notificationIdentity(`Identifier=app.noetaker\nSignature=adhoc\n# designated => ${adhocHash}\n`)).toBe(adhoc)
+  expect(notificationIdentity(`# designated => ${adhocHash}\n`)).toBeNull()
+  expect(notificationIdentity('Identifier=app.noetaker\nSignature=adhoc\n')).toBeNull()
+  expect(notificationIdentity(`Identifier=\n# designated => ${adhocHash}\n`)).toBeNull()
 })
 
 it('ignores a migrated legacy flag and records only a confirmed post for this identity', async () => {
@@ -81,6 +89,20 @@ it('failed and unsupported notifications remain retryable without saving an aske
   await vi.waitFor(() => expect(notices).toHaveLength(2))
   notices[1].emit('show')
   expect(await retry).toBe('asked')
+})
+
+it('an ad-hoc cdhash plus the bundle id can turn notifications on', async () => {
+  const { path, permission } = rig()
+  native.requirement = `# designated => ${adhocHash}\n`
+  native.stderr = 'Identifier=app.noetaker\nSignature=adhoc\n'
+  expect(await permission.status()).toBe('unknown')
+  expect(native.args.slice(0, 3)).toEqual(['-d', '-v', '-r-'])
+  const request = permission.request()
+  await vi.waitFor(() => expect(notices).toHaveLength(1))
+  notices[0].emit('show')
+  expect(await request).toBe('asked')
+  expect(loadSettings(path).notificationsAskedFor).toEqual([adhoc])
+  expect(await permission.status()).toBe('asked')
 })
 
 it('an unreadable identity never inherits a profile flag or claims it registered', async () => {
