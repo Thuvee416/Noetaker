@@ -5,10 +5,15 @@ import { t } from '../shared/i18n'
 import type { Access } from './permissions'
 import { loadSettings, updateSettings } from './settings'
 
-/** A designated requirement includes the bundle ID and signer, but no install path or build version. */
+/** A designated requirement includes the bundle ID and signer, but no install path or build version.
+ *  Developer ID builds print that requirement uncommented. Ad-hoc builds print only a commented cdhash;
+ *  the bundle id is the verbose Identifier line, and the two together are the signing identity. */
 export function notificationIdentity(output: string): string | null {
   const requirement = output.match(/^designated => .+$/m)?.[0].trim()
-  return requirement && /identifier "[^"]+"/.test(requirement) && /certificate |anchor |cdhash /.test(requirement) ? requirement : null
+  if (requirement && /identifier "[^"]+"/.test(requirement) && /certificate |anchor |cdhash /.test(requirement)) return requirement
+  const bundle = output.match(/^Identifier=([^\s"]+)/m)?.[1]
+  const cdhash = output.match(/^# designated => (cdhash H"[0-9a-fA-F]+")\s*$/m)?.[1]
+  return bundle && cdhash ? `designated => identifier "${bundle}" and ${cdhash}` : null
 }
 
 /** Remember a successful post for this signed app, never a migrated profile's unscoped flag. */
@@ -17,8 +22,8 @@ export function createNotificationPermission(settingsPath: string) {
   let pending: Promise<Access> | undefined
   const currentIdentity = () => identity ??= new Promise<string | null>((done) => {
     const bundle = resolve(dirname(process.execPath), '../..')
-    execFile('/usr/bin/codesign', ['-d', '-r-', bundle], { timeout: 3000, maxBuffer: 16_384 }, (error, stdout) => {
-      const key = error ? null : notificationIdentity(stdout)
+    execFile('/usr/bin/codesign', ['-d', '-v', '-r-', bundle], { timeout: 3000, maxBuffer: 16_384 }, (error, stdout, stderr) => {
+      const key = error ? null : notificationIdentity(`${stdout}\n${stderr}`)
       if (!key) console.warn('NOTIFICATIONS could not read app signing identity')
       done(key)
     })

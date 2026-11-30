@@ -158,7 +158,16 @@ test('when the call ends the card asks, and Stop stops the meeting; Keep going w
 test('the window is away: clicking the "Take notes?" notification starts the notes and opens them; the stop one stops', async () => {
   const { app, page } = await launch({ askFirst: true, background: true })
   const notice = () => app.evaluate(() => (globalThis as unknown as { __fake__: { notice(): unknown } }).__fake__.notice()) as Promise<{ title: string; body: string } | null>
-  const clickNotice = () => app.evaluate(() => (globalThis as unknown as { __fake__: { noticeClick(): void } }).__fake__.noticeClick())
+  // Closing the recorder from this evaluate can drop Playwright's node context after the click has already run.
+  const contextLost = (error: unknown) => error instanceof Error && error.message.includes('Execution context was destroyed')
+  const clickNotice = async () => {
+    try { await app.evaluate(() => (globalThis as unknown as { __fake__: { noticeClick(): void } }).__fake__.noticeClick()) }
+    catch (error) { if (!contextLost(error)) throw error }
+  }
+  const noticeAfterClick = async () => {
+    try { return await notice() }
+    catch (error) { if (!contextLost(error)) throw error; return null }
+  }
   try {
     // test runs keep the window hidden: away, as far as Noe Taker can tell
     await signals(app, { micApps: [zoom], events: [event()] })
@@ -177,6 +186,6 @@ test('the window is away: clicking the "Take notes?" notification starts the not
     await expect.poll(notice).toMatchObject({ title: 'Stop recording?' })
     await clickNotice()
     await expect(page.getByTestId('note-state')).not.toHaveAttribute('data-state', 'recording')
-    expect(await notice()).toBeNull()
+    expect(await noticeAfterClick()).toBeNull()
   } finally { await app.close() }
 })
