@@ -5,7 +5,7 @@ import { MARK } from '../../../shared/logo'
 export function Logo({ size = 28, className = 'text-accent' }: { size?: number; className?: string }) {
   return (
     <svg data-testid="logo" role="img" aria-label="Noe Taker" width={size} height={size} viewBox="0 0 100 100" className={`shrink-0 ${className}`}>
-      <path fill="currentColor" d={MARK} />
+      <path fill="currentColor" fillRule="evenodd" d={MARK} />
     </svg>
   )
 }
@@ -14,8 +14,8 @@ export function Logo({ size = 28, className = 'text-accent' }: { size?: number; 
 export function Wordmark({ height = 32 }: { height?: number }) {
   return (
     <svg data-testid="wordmark" role="img" aria-label="Noe Taker" height={height} width={(height * 300) / 80} viewBox="0 0 300 80" className="shrink-0">
-      <path fill="var(--accent)" transform="translate(0 4) scale(.72)" d={MARK} />
-      <text x="86" y="50" fill="currentColor" fontFamily="ui-sans-serif, system-ui, sans-serif" fontSize="18" fontWeight="600" letterSpacing="3.4">NOE TAKER</text>
+      <path fill="var(--accent)" fillRule="evenodd" transform="translate(0 4) scale(.72)" d={MARK} />
+      <text x="86" y="50" fill="currentColor" fontFamily="ui-sans-serif, system-ui, sans-serif" fontSize="18" fontWeight="600" letterSpacing="0.2">Noe Taker</text>
     </svg>
   )
 }

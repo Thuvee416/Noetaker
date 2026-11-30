@@ -1,4 +1,4 @@
 // One drawing for the renderer, app icon and menu bar.
 
-/** Isometric ribbon folded into an N, the Noe Taker mark. */
-export const MARK = 'M23.44 12.00L23.44 65.33L35.45 72.27L42.38 68.27L42.38 49.13L57.62 85.07L69.63 92.00L76.56 88.00L76.56 34.67L64.55 27.73L57.62 31.73L57.62 50.87L42.38 14.93L30.37 8.00Z'
+/** Isometric closed hexagonal ribbon, the Noe Taker mark. */
+export const MARK = 'M8.00 30.55L8.17 73.59L26.93 85.98L29.71 86.31L61.11 65.99L74.44 74.62L91.83 64.29L92.00 26.25L72.55 13.69L69.09 13.69L43.54 29.88L27.11 18.68ZM57.73 37.77L73.27 28.97L73.90 50.67ZM26.38 69.88L26.05 42.74L47.02 56.81Z'
