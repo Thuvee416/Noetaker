@@ -12,10 +12,12 @@ from pywinauto import Desktop
 INSTALLER = Path(sys.argv[1]).resolve()
 SHOTS = Path(sys.argv[2]).resolve()
 SHOTS.mkdir(parents=True, exist_ok=True)
-APP_DIR = Path(r'C:\Noe TakerTest\app')
+# electron-builder names the folder after the executable (noetaker), not the product name. A custom folder is
+# kept as typed only when that name is already in the path; otherwise the installer adds a \noetaker directory.
+APP_DIR = Path(r'C:\noetaker-test')
 MODELS = Path(r'C:\Noe TakerModels')
 PROFILE = Path(os.environ['APPDATA']) / 'Noe Taker'
-DEFAULT_APP_DIR = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'Noe Taker'
+DEFAULT_APP_DIR = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'noetaker'
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
 
 results: list[tuple[str, bool]] = []

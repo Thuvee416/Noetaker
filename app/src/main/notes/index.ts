@@ -2,7 +2,8 @@ import { attendeeMembership as stamp } from '../../shared/people'
 import type { Meeting, Store } from '../store'
 import type { NotesModel } from './model'
 import type { NoteSaveResult, NoteSide, NoteStatus, NoteView } from '../../shared/types'
-import { cleanTitle, enhance, languageName, titlePrompt, type Llm, type PartSummary } from './enhance'
+import { cleanTitle, enhance, languageName, titlePrompt, transcriptText, type Llm, type PartSummary } from './enhance'
+import { revenueBrief } from './revenue'
 import { meetingWords } from '../vocab'
 import type { Queue } from './queue'
 
@@ -142,13 +143,23 @@ export function hookNotes(p: {
       // a generic title (or one made from earlier notes) gets one from these notes; theirs or the calendar's never
       const retitle = (x: Meeting) => x.titleSource === 'generic' || x.titleSource === 'auto'
       let askTitle: ((llm: Llm) => Promise<string>) | undefined
-      const md = await enhance({ signal, meeting: m, mine, segments, language, note, summaryLanguage: p.summaryLanguage?.(), me: p.me?.(), words: meetingWords(m), ...(retitle(m) ? { titleLater: (ask) => { askTitle = ask } } : {}) }, llm, (t) => {
+      let md = await enhance({ signal, meeting: m, mine, segments, language, note, summaryLanguage: p.summaryLanguage?.(), me: p.me?.(), words: meetingWords(m), ...(retitle(m) ? { titleLater: (ask) => { askTitle = ask } } : {}) }, llm, (t) => {
         if (quiet || signal.aborted) return
         draft += t
         if (timer) return
         const wait = DRAFT_EVERY_MS - (Date.now() - last)
         if (wait <= 0) flush(); else timer = setTimeout(flush, wait)
       }, (part, of) => { if (!signal.aborted && !quiet) set(id, 'writing', '', { part, of }) }, p.earlier?.(id))
+      // under the summary, and only for a sales or customer-success meeting whose lines the transcript supports
+      if (segments.length && !signal.aborted) {
+        try {
+          const section = await revenueBrief({ transcript: transcriptText(segments), language, summaryLanguage: p.summaryLanguage?.(), title: m.title, attendees: m.attendees, me: p.me?.(), note, signal }, llm)
+          if (section) md = [md, section].filter(Boolean).join('\n')
+        } catch (e) {
+          if (signal.aborted || (typeof e === 'object' && e !== null && (e as { name?: string }).name === 'AbortError')) throw e
+          console.error('a revenue brief failed', id, e)
+        }
+      }
       if (timer) clearTimeout(timer)
       if (quiet) {
         // stopped for a recording: the queue runs it again. Edited (or written again by hand) meanwhile: theirs stands

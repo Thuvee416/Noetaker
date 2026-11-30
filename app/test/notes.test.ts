@@ -17,6 +17,8 @@ afterEach(() => {
 const wait = (ms = 5) => new Promise((r) => setTimeout(r, ms))
 /** waits for what an assertion needs, up to 5 s: a fixed sleep was too short on a slow Windows runner */
 const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 10 })
+/** the summary prompt, not the revenue brief or a title asked after it */
+const notesPrompts = (prompts: string[]) => prompts.filter((p) => p.includes('Write the notes for this meeting'))
 
 function setup(o: { source?: string; summaryLanguage?: () => string; me?: string; named?: () => Promise<void>; namesWaitMs?: number; reply?: string | ((prompt: string) => string); during?: () => void; load?: Promise<void>; title?: string; recording?: () => boolean; smallMac?: boolean; showLoading?: boolean } = {}) {
   const d = mkdtempSync(join(tmpdir(), 'noetaker-notes-'))
@@ -193,8 +195,8 @@ describe('hookNotes', () => {
     s.store.addSegments([{ meetingId: s.m.id, track: 'me', startMs: 10_000, endMs: 11_000, text: 'More decisions from the resumed session.', speaker: 'me' }])
     s.store.updateMeeting(s.m.id, { state: 'stopped' }); s.stop()
     await s.notes.written(s.m.id)
-    expect(s.prompts.at(-1)).toContain('More decisions from the resumed session.')
-    expect(s.prompts.at(-1)).toContain('Zentrik')
+    expect(notesPrompts(s.prompts).at(-1)).toContain('More decisions from the resumed session.')
+    expect(notesPrompts(s.prompts).at(-1)).toContain('Zentrik')
     expect(s.store.notes(s.m.id).enhanced).toContain('## Plan')
     expect(s.store.notes(s.m.id).mine).toBe('- ship tuesday')
   })
@@ -335,11 +337,11 @@ describe('hookNotes', () => {
   it('notes edited while the rewrite was being written keep the edit', async () => {
     // eslint-disable-next-line prefer-const
     let s: ReturnType<typeof setup>
-    s = setup({ during: () => { if (s.prompts.length === 2) s.notes.setEnhanced(s.m.id, '## Edited') } })
+    s = setup({ during: () => { if (notesPrompts(s.prompts).length === 2) s.notes.setEnhanced(s.m.id, '## Edited') } })
     s.stop(); s.transcribed(); await until(() => expect(s.store.notes(s.m.id).enhanced).not.toBeNull())
     s.store.updateMeeting(s.m.id, { attendees: [{ name: 'Ann Lee', email: null }] })
     s.notes.applyPeople(s.m.id)
-    await until(() => expect(s.prompts).toHaveLength(2))
+    await until(() => expect(notesPrompts(s.prompts)).toHaveLength(2))
     expect(s.store.notes(s.m.id)).toMatchObject({ enhanced: '## Edited', edited: true })
   })
   it('an open note that kept its unsaved edits over the rewrite: the people still count as changed', async () => {
@@ -347,7 +349,7 @@ describe('hookNotes', () => {
     s.stop(); s.transcribed(); await until(() => expect(s.store.notes(s.m.id).enhanced).not.toBeNull())
     s.store.updateMeeting(s.m.id, { attendees: [{ name: 'Ann Lee', email: null }] })
     s.notes.applyPeople(s.m.id)
-    await until(() => expect(s.prompts).toHaveLength(2))
+    await until(() => expect(notesPrompts(s.prompts)).toHaveLength(2))
     expect(s.notes.view(s.m.id).peopleChanged).toBe(false)
     s.notes.keptEdits(s.m.id)
     s.notes.setEnhanced(s.m.id, '## Theirs, from before')
@@ -357,12 +359,12 @@ describe('hookNotes', () => {
     let s: ReturnType<typeof setup>
     const people = (...names: string[]) => s.store.updateMeeting(s.m.id, { attendees: names.map((name) => ({ name, email: null })) })
     // eslint-disable-next-line prefer-const
-    s = setup({ during: () => { if (s.prompts.length === 2) { people('Ann Lee', 'Bo Park'); s.notes.applyPeople(s.m.id) } } })
+    s = setup({ during: () => { if (notesPrompts(s.prompts).length === 2) { people('Ann Lee', 'Bo Park'); s.notes.applyPeople(s.m.id) } } })
     s.stop(); s.transcribed(); await until(() => expect(s.store.notes(s.m.id).enhanced).not.toBeNull())
     people('Ann Lee')
     s.notes.applyPeople(s.m.id)
-    await until(() => expect(s.prompts).toHaveLength(3))
-    expect(s.prompts[2]).toContain('Bo Park')
+    await until(() => expect(notesPrompts(s.prompts)).toHaveLength(3))
+    expect(notesPrompts(s.prompts)[2]).toContain('Bo Park')
     expect(s.notes.view(s.m.id).peopleChanged).toBe(false)
   })
   it('people seen in the call after the notes were written (names from the call) get unedited notes written again too', async () => {
@@ -384,7 +386,7 @@ describe('hookNotes', () => {
     // being written again on their own: no "write again?" hint meanwhile
     expect(s.notes.view(s.m.id).peopleChanged).toBe(false)
     expect(s.sent.at(-1)?.peopleChanged).toBe(false)
-    await until(() => expect(s.prompts).toHaveLength(2))
+    await until(() => expect(notesPrompts(s.prompts)).toHaveLength(2))
     expect(s.store.notes(s.m.id).enhanced).toContain('Maya ships')
     expect(s.notes.view(s.m.id).peopleChanged).toBe(false)
   })
@@ -395,7 +397,7 @@ describe('hookNotes', () => {
     s.store.updateMeeting(s.m.id, { attendees: [{ name: 'Maya Chen', email: null }] })
     s.notes.applyPeople(s.m.id)
     await wait(120)
-    expect(s.prompts).toHaveLength(1)
+    expect(notesPrompts(s.prompts)).toHaveLength(1)
     expect(s.notes.view(s.m.id).peopleChanged).toBe(true)
   })
   it('notes written before Noe Taker kept who was there are not marked out of date for their attendees', async () => {
@@ -409,7 +411,7 @@ describe('hookNotes', () => {
     s.stop(); s.transcribed(); await wait(20)
     s.notes.applyPeople(s.m.id)
     await wait(80)
-    expect(s.prompts).toHaveLength(1)
+    expect(notesPrompts(s.prompts)).toHaveLength(1)
   })
   it('written() resolves once the notes after the meeting are done', async () => {
     const s = setup()
@@ -466,7 +468,7 @@ describe('a title from the notes', () => {
     expect(s.store.meeting(s.m.id)!.title).toBe('Zoom call')
     recording = false; s.queue.recordingChanged(); await wait(30)
     expect(s.store.meeting(s.m.id)).toMatchObject({ title: 'Pricing with Dana', titleSource: 'auto' })
-    expect(s.prompts.filter((p) => !/Now give this meeting a title/.test(p))).toHaveLength(1)
+    expect(notesPrompts(s.prompts)).toHaveLength(1)
   })
   it('writing the notes again refreshes a title it made', async () => {
     let n = 0
@@ -490,7 +492,7 @@ it('inline renaming never rewrites a Summary, even while it is being generated',
     await s.notes.writeAgain(s.m.id)
     s.notes.applyPeople(s.m.id); await wait(150)
     expect(s.notes.view(s.m.id).peopleChanged).toBe(false)
-    expect(s.prompts).toHaveLength(1)
+    expect(notesPrompts(s.prompts)).toHaveLength(1)
   }
 })
 
@@ -526,7 +528,7 @@ describe('titles after attendee edits', () => {
     s.notes.applyPeople(s.m.id)
     await wait(120)
     expect(s.prompts.filter(isTitle)).toHaveLength(1)
-    expect(s.prompts.filter(p => !isTitle(p))).toHaveLength(1)
+    expect(notesPrompts(s.prompts)).toHaveLength(1)
     expect(s.store.meeting(s.m.id)!.title).toBe('Planning with Guest')
   })
   it('an inline rename refreshes the auto title without rewriting the summary', async () => {
@@ -602,13 +604,13 @@ it('reads the summary default for each new write without changing saved notes or
   const saved = s.store.notes(s.m.id)
   language = 'de'
   expect(s.notes.view(s.m.id).enhanced).toBe(saved.enhanced)
-  expect(s.prompts).toHaveLength(1)
+  expect(notesPrompts(s.prompts)).toHaveLength(1)
   await s.notes.writeAgain(s.m.id)
-  expect(s.prompts.at(-1)).toContain('By default, write in German')
+  expect(notesPrompts(s.prompts).at(-1)).toContain('By default, write in German')
   language = ''
   await s.notes.writeAgain(s.m.id)
-  expect(s.prompts.at(-1)).toContain('Write in Spanish')
-  expect(s.prompts.at(-1)).not.toContain('By default')
+  expect(notesPrompts(s.prompts).at(-1)).toContain('Write in Spanish')
+  expect(notesPrompts(s.prompts).at(-1)).not.toContain('By default')
   expect(s.store.meeting(s.m.id)?.language).toBe('es')
 })
 
@@ -630,12 +632,12 @@ it('combines the current summary language with a one-time rewrite note', async (
   const s = setup({ summaryLanguage: () => 'fr', reply: '## Plan\n- **You:** Send the plan.' })
   s.stop(); s.transcribed(); await s.notes.written(s.m.id)
   await s.notes.writeAgain(s.m.id, 'in Spanish')
-  expect(s.prompts.at(-1)).toContain('By default, write in French')
-  expect(s.prompts.at(-1)).toContain('"in Spanish"')
-  expect(s.prompts.at(-1)).toContain('take precedence over the defaults above')
+  expect(notesPrompts(s.prompts).at(-1)).toContain('By default, write in French')
+  expect(notesPrompts(s.prompts).at(-1)).toContain('"in Spanish"')
+  expect(notesPrompts(s.prompts).at(-1)).toContain('take precedence over the defaults above')
   await s.notes.writeAgain(s.m.id)
-  expect(s.prompts.at(-1)).toContain('By default, write in French')
-  expect(s.prompts.at(-1)).not.toContain('"in Spanish"')
+  expect(notesPrompts(s.prompts).at(-1)).toContain('By default, write in French')
+  expect(notesPrompts(s.prompts).at(-1)).not.toContain('"in Spanish"')
 })
 
 describe('notes replaced from another app (MCP)', () => {
