@@ -307,6 +307,8 @@ test('edits to the enhanced notes stay through flipping to My notes and back, an
 
 for (const small of [false, true]) {
   test(`a second meeting started while the first one's notes are written keeps recording; the first one's notes finish${small ? ' after it (16 GB Mac)' : ''}`, async () => {
+    // The 16 GB path writes both summaries only after the second meeting stops, and that wait is longer than the default test budget.
+    if (small) test.setTimeout(120_000)
     // slow notes, so the second meeting starts while they are being written
     const { app, page } = await launch({ NOETAKER_FAKE_LLM_MS: '250', ...(small ? { NOETAKER_FAKE_SMALL_MAC: '1' } : {}) })
     try {
